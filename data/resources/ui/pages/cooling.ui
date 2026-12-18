@@ -95,8 +95,8 @@
                         </child>
                         <child>
                           <object class="AdwActionRow" id="apply_manual_row">
-                            <property name="title" translatable="yes">Apply Manual Fan Speed</property>
-                            <property name="subtitle" translatable="yes">Stops thunderobot-fan curve daemon while manual PWM is active</property>
+                            <property name="title" translatable="yes">Persistent Manual Fan Control</property>
+                            <property name="subtitle" translatable="yes">Saved automatically and kept across reboots, sleep, and profile changes</property>
                             <child type="suffix">
                               <object class="GtkButton" id="apply_manual_button">
                                 <property name="label" translatable="yes">Apply</property>

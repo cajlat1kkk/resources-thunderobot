@@ -34,7 +34,10 @@ fi
 
 install -m 0644 "$ROOT_DIR/systemd/thunderobot-power.service" /etc/systemd/system/thunderobot-power.service
 install -m 0644 "$ROOT_DIR/systemd/thunderobot-fan.service" /etc/systemd/system/thunderobot-fan.service
+install -d -m 0755 /usr/lib/systemd/system-sleep
+install -m 0755 "$ROOT_DIR/systemd/thunderobot-fan.sleep" /usr/lib/systemd/system-sleep/thunderobot-fan
 
 systemctl daemon-reload
 systemctl enable --now thunderobot-power.service thunderobot-fan.service
+systemctl restart thunderobot-fan.service
 echo "Thunderobot DKMS ${DKMS_VER} и службы охлаждения успешно установлены."

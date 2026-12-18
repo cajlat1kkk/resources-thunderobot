@@ -21,6 +21,7 @@ use crate::{
 
 const THUNDEROBOT_DIR: &str = "/sys/devices/thunderobot_power";
 const THUNDEROBOT_STARTUP_PROFILE: &str = "/etc/thunderobot-power/startup-profile";
+const THUNDEROBOT_FAN_STATE: &str = "/etc/thunderobot-power/fan-state.json";
 const THUNDEROBOT_FAN_CGROUP_PROCS: &str =
     "/sys/fs/cgroup/system.slice/thunderobot-fan.service/cgroup.procs";
 const INTEL_PSTATE_MAX_PERF: &str = "/sys/devices/system/cpu/intel_pstate/max_perf_pct";
@@ -50,9 +51,23 @@ pub struct FanReading {
 }
 
 impl FanReading {
-    pub fn mode_short_label(&self, fan_service_active: bool) -> Option<String> {
-        if self.chip_name == "thunderobot" && fan_service_active && self.pwm_enable == Some(1) {
-            return Some(i18n("Curve"));
+    pub fn mode_short_label(
+        &self,
+        fan_mode: Option<FanControlMode>,
+        fan_service_active: bool,
+    ) -> Option<String> {
+        if self.chip_name == "thunderobot" {
+            match fan_mode {
+                Some(FanControlMode::Manual) => return Some(i18n("Manual")),
+                Some(FanControlMode::QuietCurve) if self.pwm_enable == Some(1) => {
+                    return Some(i18n("Curve"));
+                }
+                Some(FanControlMode::FirmwareAuto) => return Some(i18n("Auto")),
+                _ if fan_service_active && self.pwm_enable == Some(1) => {
+                    return Some(i18n("Curve"));
+                }
+                _ => {}
+            }
         }
         match self.pwm_enable {
             Some(1) => Some(i18n("Manual")),
@@ -160,6 +175,8 @@ pub struct ThunderobotStatus {
     pub fan_boost: Option<bool>,
     pub fan_service_active: bool,
     pub fan_mode: Option<FanControlMode>,
+    pub saved_cpu_duty: Option<u8>,
+    pub saved_gpu_duty: Option<u8>,
     pub ec_cpu_temp: Option<f64>,
     pub ec_gpu_temp: Option<f64>,
     pub dgpu_runtime_status: Option<String>,
@@ -434,18 +451,43 @@ fn collect_thunderobot_status(fans: &[FanReading], fan_service_active: bool) -> 
         ec_gpu_temp = read_valid_temp_celsius(&hwmon.join("temp2_input"));
     }
 
+    let mut saved_mode: Option<FanControlMode> = None;
+    let mut saved_cpu_duty: Option<u8> = None;
+    let mut saved_gpu_duty: Option<u8> = None;
+
+    if let Ok(raw) = std::fs::read_to_string(THUNDEROBOT_FAN_STATE)
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        saved_mode = match val.get("mode").and_then(serde_json::Value::as_str) {
+            Some("manual") => Some(FanControlMode::Manual),
+            Some("auto") => Some(FanControlMode::FirmwareAuto),
+            Some("curve") => Some(FanControlMode::QuietCurve),
+            _ => None,
+        };
+        saved_cpu_duty = val
+            .get("cpu_duty")
+            .and_then(serde_json::Value::as_u64)
+            .map(|v| v.min(100) as u8);
+        saved_gpu_duty = val
+            .get("gpu_duty")
+            .and_then(serde_json::Value::as_u64)
+            .map(|v| v.min(100) as u8);
+    }
+
     let fan_mode = if present {
-        if fan_service_active {
-            Some(FanControlMode::QuietCurve)
-        } else if fans
-            .iter()
-            .filter(|f| f.chip_name == "thunderobot")
-            .any(|f| f.pwm_enable == Some(1))
-        {
-            Some(FanControlMode::Manual)
-        } else {
-            Some(FanControlMode::FirmwareAuto)
-        }
+        saved_mode.or_else(|| {
+            if fan_service_active {
+                Some(FanControlMode::QuietCurve)
+            } else if fans
+                .iter()
+                .filter(|f| f.chip_name == "thunderobot")
+                .any(|f| f.pwm_enable == Some(1))
+            {
+                Some(FanControlMode::Manual)
+            } else {
+                Some(FanControlMode::FirmwareAuto)
+            }
+        })
     } else {
         None
     };
@@ -468,6 +510,8 @@ fn collect_thunderobot_status(fans: &[FanReading], fan_service_active: bool) -> 
         fan_boost,
         fan_service_active,
         fan_mode,
+        saved_cpu_duty,
+        saved_gpu_duty,
         ec_cpu_temp,
         ec_gpu_temp,
         dgpu_runtime_status,

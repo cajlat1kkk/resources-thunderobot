@@ -2259,11 +2259,11 @@ msgstr "ШИМ кулера ЦП"
 msgid "GPU Fan Duty"
 msgstr "ШИМ кулера GPU"
 
-msgid "Apply Manual Fan Speed"
-msgstr "Применить ручную скорость кулеров"
+msgid "Persistent Manual Fan Control"
+msgstr "Постоянное ручное управление кулерами"
 
-msgid "Stops thunderobot-fan curve daemon while manual PWM is active"
-msgstr "Останавливает службу кривой thunderobot-fan на время ручного ШИМ"
+msgid "Saved automatically and kept across reboots, sleep, and profile changes"
+msgstr "Сохраняется автоматически и не сбрасывается после перезагрузки, сна и смены профиля"
 
 msgid "Platform Status"
 msgstr "Состояние платформы"
@@ -2358,8 +2358,8 @@ msgstr "Кулеры переведены на тихую температурн
 msgid "Switched fans to EC firmware automatic mode"
 msgstr "Кулеры переведены в автоматический режим прошивки EC"
 
-msgid "Manual fan PWM applied: CPU {} %, GPU {} %"
-msgstr "Ручной ШИМ кулеров установлен: ЦП {} %, GPU {} %"
+msgid "Manual fan PWM saved: CPU {} %, GPU {} %"
+msgstr "Ручной ШИМ сохранён постоянно: ЦП {} %, GPU {} %"
 
 msgid "Failed to apply cooling setting: {}"
 msgstr "Не удалось применить настройку охлаждения: {}"

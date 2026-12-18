@@ -6,7 +6,7 @@ use log::trace;
 
 use crate::{
     config::DEVLOPMENT_BUILD,
-    devices::cooling::FanReading,
+    devices::cooling::{FanControlMode, FanReading},
     utils::{
         FiniteOr,
         i18n::{i18n, i18n_f},
@@ -217,7 +217,12 @@ impl ResGraphBox {
         self.add_unclamped_point(bytes_per_second, |bps| convert_speed(bps, true))
     }
 
-    pub fn add_fan_point(&self, fan: Option<&FanReading>, fan_service_active: bool) -> String {
+    pub fn add_fan_point(
+        &self,
+        fan: Option<&FanReading>,
+        fan_mode: Option<FanControlMode>,
+        fan_service_active: bool,
+    ) -> String {
         let Some(fan) = fan else {
             self.graph().set_visible(false);
             let na = i18n("N/A");
@@ -240,12 +245,12 @@ impl ResGraphBox {
         let mut parts = vec![rpm_str.clone()];
         if let Some(duty) = fan.duty_percent {
             let pwm_str = i18n_f("PWM {} %", &[&duty.to_string()]);
-            if let Some(mode) = fan.mode_short_label(fan_service_active) {
+            if let Some(mode) = fan.mode_short_label(fan_mode, fan_service_active) {
                 parts.push(format!("{pwm_str} ({mode})"));
             } else {
                 parts.push(pwm_str);
             }
-        } else if let Some(mode) = fan.mode_short_label(fan_service_active) {
+        } else if let Some(mode) = fan.mode_short_label(fan_mode, fan_service_active) {
             parts.push(mode);
         }
         parts.push(format!("{} {}", i18n("Highest:"), highest_str));

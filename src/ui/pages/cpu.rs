@@ -451,11 +451,13 @@ impl ResCPU {
         imp.temperature.add_temperature_point(effective_temp);
 
         let cpu_fan = cooling_data.and_then(CoolingData::cpu_fan);
+        let fan_mode = cooling_data.and_then(|c| c.thunderobot.fan_mode);
         let fan_service_active = cooling_data.is_some_and(|c| c.thunderobot.fan_service_active);
         imp.cpu_fan.set_visible(cpu_fan.is_some());
         if let Some(fan) = cpu_fan {
             imp.cpu_fan.set_title_label(&fan.label);
-            imp.cpu_fan.add_fan_point(Some(fan), fan_service_active);
+            imp.cpu_fan
+                .add_fan_point(Some(fan), fan_mode, fan_service_active);
         }
 
         if let Some(cooling) = cooling_data

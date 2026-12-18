@@ -1,12 +1,14 @@
 #!/usr/bin/python3
-"""Quiet thermal fan-curve controller for Thunderobot NLXB TP122."""
+"""Persistent thermal fan-curve and manual PWM controller for Thunderobot NLXB TP122."""
 import json
+import os
 import signal
 import sys
-import time
+import threading
 from pathlib import Path
 
 CONFIG_PATH = Path("/etc/thunderobot-power/fan-curve.json")
+STATE_PATH = Path("/etc/thunderobot-power/fan-state.json")
 LAPTOP_DIR = Path("/sys/devices/thunderobot_power")
 GPU_STATUS_PATH = Path("/sys/bus/pci/devices/0000:01:00.0/power/runtime_status")
 HWMON_CLASS = Path("/sys/class/hwmon")
@@ -37,6 +39,12 @@ DEFAULT_CONFIG = {
             {"up": 69, "down": 63, "duty": 46},
         ],
     },
+}
+
+DEFAULT_STATE = {
+    "mode": "curve",
+    "cpu_duty": 35,
+    "gpu_duty": 30,
 }
 
 
@@ -86,6 +94,28 @@ def load_config():
     return DEFAULT_CONFIG
 
 
+def load_state():
+    try:
+        data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            mode = str(data.get("mode", "curve"))
+            if mode not in ("curve", "auto", "manual"):
+                mode = "curve"
+            cpu_duty = max(0, min(100, int(data.get("cpu_duty", 35))))
+            gpu_duty = max(0, min(100, int(data.get("gpu_duty", 30))))
+            return {"mode": mode, "cpu_duty": cpu_duty, "gpu_duty": gpu_duty}
+    except (OSError, ValueError, TypeError):
+        pass
+    return dict(DEFAULT_STATE)
+
+
+def state_mtime_ns():
+    try:
+        return os.stat(STATE_PATH).st_mtime_ns
+    except OSError:
+        return None
+
+
 def read_text(path):
     try:
         return path.read_text(encoding="utf-8").strip()
@@ -132,6 +162,11 @@ def apply_fan(hwmon, idx, target_duty):
         return
     want_pwm = duty_to_pwm(target_duty)
     cur_pwm = read_int(pwm_path)
+    if cur_enable != 1:
+        try:
+            enable_path.write_text("1\n", encoding="utf-8")
+        except OSError:
+            pass
     if cur_enable != 1 or cur_pwm != want_pwm:
         pwm_path.write_text(f"{want_pwm}\n", encoding="utf-8")
 
@@ -148,13 +183,19 @@ def restore_auto(hwmon):
 
 def main():
     running = True
+    wake_event = threading.Event()
 
     def stop_handler(_signum, _frame):
         nonlocal running
         running = False
+        wake_event.set()
+
+    def reload_handler(_signum, _frame):
+        wake_event.set()
 
     signal.signal(signal.SIGTERM, stop_handler)
     signal.signal(signal.SIGINT, stop_handler)
+    signal.signal(signal.SIGHUP, reload_handler)
 
     cfg = load_config()
     interval = max(0.5, float(cfg.get("poll_interval_sec", 2.0)))
@@ -173,9 +214,46 @@ def main():
     ema_cpu = None
     ema_gpu = None
     last_mode = None
+    cached_mtime = -1
+    state = load_state()
 
     try:
         while running:
+            cur_mtime = state_mtime_ns()
+            if cur_mtime != cached_mtime:
+                state = load_state()
+                cached_mtime = cur_mtime
+
+            user_mode = state["mode"]
+
+            # 1. Persistent Manual PWM mode: always enforce saved duties across reboots,
+            #    sleep/resume, AC power changes, and firmware profile switches.
+            if user_mode == "manual":
+                if last_mode != "manual":
+                    fan1.reset()
+                    fan2.reset()
+                    ema_cpu = ema_gpu = None
+                    last_mode = "manual"
+                apply_fan(hwmon, 1, state["cpu_duty"])
+                apply_fan(hwmon, 2, state["gpu_duty"])
+                wake_event.wait(interval)
+                wake_event.clear()
+                continue
+
+            # 2. Persistent Firmware Auto mode: keep EC firmware automatic fan control.
+            if user_mode == "auto":
+                if last_mode != "firmware_auto":
+                    fan1.reset()
+                    fan2.reset()
+                    ema_cpu = ema_gpu = None
+                    last_mode = "firmware_auto"
+                apply_fan(hwmon, 1, None)
+                apply_fan(hwmon, 2, None)
+                wake_event.wait(interval)
+                wake_event.clear()
+                continue
+
+            # 3. Quiet thermal curve mode
             profile = read_text(LAPTOP_DIR / "profile")
             boost = read_int(LAPTOP_DIR / "fan_boost") or 0
 
@@ -186,7 +264,8 @@ def main():
                     fan2.reset()
                     ema_cpu = ema_gpu = None
                     last_mode = "auto_yield"
-                time.sleep(interval)
+                wake_event.wait(interval)
+                wake_event.clear()
                 continue
 
             ec_cpu_m = read_int(hwmon / "temp1_input")
@@ -199,7 +278,8 @@ def main():
                 fan1.reset()
                 fan2.reset()
                 last_mode = "auto_err"
-                time.sleep(interval)
+                wake_event.wait(interval)
+                wake_event.clear()
                 continue
 
             raw_cpu = max(cpu_vals)
@@ -227,9 +307,11 @@ def main():
             apply_fan(hwmon, 2, d2)
             last_mode = "curve"
 
-            time.sleep(interval)
+            wake_event.wait(interval)
+            wake_event.clear()
     finally:
-        restore_auto(hwmon)
+        if load_state().get("mode") != "manual":
+            restore_auto(hwmon)
     return 0
 
 

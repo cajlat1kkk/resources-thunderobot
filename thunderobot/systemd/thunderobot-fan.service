@@ -1,5 +1,5 @@
 [Unit]
-Description=Quiet thermal fan-curve controller for Thunderobot NLXB TP122
+Description=Persistent thermal fan-curve and manual PWM controller for Thunderobot NLXB TP122
 After=thunderobot-power.service
 Requires=thunderobot-power.service
 ConditionPathExists=/sys/devices/thunderobot_power/profile
@@ -7,9 +7,10 @@ ConditionPathExists=/sys/devices/thunderobot_power/profile
 [Service]
 Type=simple
 ExecStart=/usr/local/libexec/thunderobot-fan
-ExecStopPost=/bin/sh -c 'for f in /sys/devices/thunderobot_power/hwmon/hwmon*/pwm*_enable; do [ -w "$f" ] && echo 2 > "$f" || true; done'
-Restart=on-failure
-RestartSec=3
+ExecReload=/bin/kill -HUP $MAINPID
+ExecStopPost=/usr/bin/python3 -c 'import json, pathlib; p = pathlib.Path("/etc/thunderobot-power/fan-state.json"); m = json.loads(p.read_text()).get("mode") if p.exists() else "curve"; [f.write_text("2\n") for f in pathlib.Path("/sys/devices/thunderobot_power/hwmon").glob("hwmon*/pwm*_enable") if m != "manual"]'
+Restart=always
+RestartSec=2
 
 [Install]
 WantedBy=multi-user.target

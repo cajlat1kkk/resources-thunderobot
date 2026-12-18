@@ -40,6 +40,7 @@ apply_profile() {
         sync_cpu_limit "$old_profile"
         return 1
     fi
+    /usr/bin/systemctl kill -s HUP thunderobot-fan.service >/dev/null 2>&1 || true
 }
 
 case "${1:-}" in

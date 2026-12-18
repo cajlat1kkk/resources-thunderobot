@@ -398,11 +398,13 @@ impl ResGPU {
             fallback_fan.as_ref()
         };
 
+        let fan_mode = cooling_data.and_then(|c| c.thunderobot.fan_mode);
         let fan_service_active = cooling_data.is_some_and(|c| c.thunderobot.fan_service_active);
         imp.gpu_fan.set_visible(active_gpu_fan.is_some());
         if let Some(fan) = active_gpu_fan {
             imp.gpu_fan.set_title_label(&fan.label);
-            imp.gpu_fan.add_fan_point(Some(fan), fan_service_active);
+            imp.gpu_fan
+                .add_fan_point(Some(fan), fan_mode, fan_service_active);
         }
 
         set_subtitle_converted_maybe(link.as_ref(), Link::to_string, &imp.link);

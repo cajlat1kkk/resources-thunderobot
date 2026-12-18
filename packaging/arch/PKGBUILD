@@ -1,6 +1,6 @@
 pkgname=resources
 pkgver=51.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Monitor for system resources and processes (with hwmon fans & Thunderobot cooling control)"
 arch=('x86_64' 'x86_64_v3')
 url="https://github.com/cajlat1kkk/resources-thunderobot"

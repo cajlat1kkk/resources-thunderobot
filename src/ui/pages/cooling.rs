@@ -1,4 +1,4 @@
-use std::fmt::Write;
+use std::{fmt::Write, time::Duration};
 
 use adw::{Toast, prelude::*, subclass::prelude::*};
 use gtk::glib::{self, MainContext, clone};
@@ -82,7 +82,9 @@ mod imp {
 
         pub updating_controls: Cell<bool>,
         pub action_in_flight: Cell<bool>,
-        pub manual_pending_edit: Cell<bool>,
+        pub queued_action: RefCell<Option<(CoolingAction, Option<String>)>>,
+        pub manual_debounce_seq: Cell<u64>,
+        pub manual_debounce_pending: Cell<bool>,
         pub sliders_initialized: Cell<bool>,
 
         #[property(get)]
@@ -148,7 +150,9 @@ mod imp {
                 thermal_rows: Default::default(),
                 updating_controls: Cell::new(false),
                 action_in_flight: Cell::new(false),
-                manual_pending_edit: Cell::new(false),
+                queued_action: RefCell::new(None),
+                manual_debounce_seq: Cell::new(0),
+                manual_debounce_pending: Cell::new(false),
                 sliders_initialized: Cell::new(false),
                 uses_meter: Cell::new(true),
                 main_graph_color: glib::Bytes::from_static(&super::ResCooling::MAIN_GRAPH_COLOR),
@@ -235,6 +239,13 @@ impl ResCooling {
         self.refresh_page(initial);
     }
 
+    fn current_slider_duties(&self) -> (u8, u8) {
+        let imp = self.imp();
+        let cpu_duty = imp.manual_cpu_scale.value().round().clamp(0.0, 100.0) as u8;
+        let gpu_duty = imp.manual_gpu_scale.value().round().clamp(0.0, 100.0) as u8;
+        (cpu_duty, gpu_duty)
+    }
+
     fn setup_widgets(&self, initial: &CoolingData) {
         let imp = self.imp();
 
@@ -262,9 +273,26 @@ impl ResCooling {
             .thunderobot
             .startup_profile
             .is_some_and(|sp| Some(sp) == initial.thunderobot.profile);
-        imp.save_startup_row.set_active(save_startup || initial.thunderobot.startup_profile.is_some());
+        imp.save_startup_row
+            .set_active(save_startup || initial.thunderobot.startup_profile.is_some());
         if let Some(p) = initial.thunderobot.profile {
             imp.profile_row.set_selected(p.combo_index());
+        }
+        if let Some(cpu_duty) = initial
+            .thunderobot
+            .saved_cpu_duty
+            .or_else(|| initial.cpu_fan().and_then(|f| f.duty_percent))
+        {
+            imp.manual_cpu_scale.set_value(f64::from(cpu_duty));
+            imp.sliders_initialized.set(true);
+        }
+        if let Some(gpu_duty) = initial
+            .thunderobot
+            .saved_gpu_duty
+            .or_else(|| initial.gpu_fan().and_then(|f| f.duty_percent))
+        {
+            imp.manual_gpu_scale.set_value(f64::from(gpu_duty));
+            imp.sliders_initialized.set(true);
         }
         if let Some(mode) = initial.thunderobot.fan_mode {
             imp.fan_mode_row.set_selected(mode.combo_index());
@@ -286,6 +314,52 @@ impl ResCooling {
         imp.apply_manual_row.set_visible(visible);
     }
 
+    fn schedule_manual_autosave(&self) {
+        let imp = self.imp();
+        if imp.updating_controls.get() {
+            return;
+        }
+        if FanControlMode::from_combo_index(imp.fan_mode_row.selected())
+            != Some(FanControlMode::Manual)
+        {
+            return;
+        }
+        let next_seq = imp.manual_debounce_seq.get().wrapping_add(1);
+        imp.manual_debounce_seq.set(next_seq);
+        imp.manual_debounce_pending.set(true);
+
+        glib::timeout_add_local_once(
+            Duration::from_millis(400),
+            clone!(
+                #[weak(rename_to = this)]
+                self,
+                move || {
+                    let imp = this.imp();
+                    if imp.manual_debounce_seq.get() != next_seq {
+                        return;
+                    }
+                    imp.manual_debounce_pending.set(false);
+                    if FanControlMode::from_combo_index(imp.fan_mode_row.selected())
+                        == Some(FanControlMode::Manual)
+                    {
+                        let (cpu_duty, gpu_duty) = this.current_slider_duties();
+                        this.dispatch_action(
+                            CoolingAction::SetFanManual { cpu_duty, gpu_duty },
+                            None,
+                        );
+                    }
+                }
+            ),
+        );
+    }
+
+    fn cancel_manual_autosave(&self) {
+        let imp = self.imp();
+        imp.manual_debounce_seq
+            .set(imp.manual_debounce_seq.get().wrapping_add(1));
+        imp.manual_debounce_pending.set(false);
+    }
+
     fn setup_signals(&self) {
         let imp = self.imp();
 
@@ -305,7 +379,7 @@ impl ResCooling {
                             profile,
                             save_default,
                         },
-                        i18n_f("Power profile set to {}", &[&label]),
+                        Some(i18n_f("Power profile set to {}", &[&label])),
                     );
                 }
             }
@@ -328,7 +402,7 @@ impl ResCooling {
                             profile,
                             save_default: true,
                         },
-                        i18n_f("Startup power profile saved: {}", &[&label]),
+                        Some(i18n_f("Startup power profile saved: {}", &[&label])),
                     );
                 }
             }
@@ -345,28 +419,51 @@ impl ResCooling {
                 let Some(mode) = FanControlMode::from_combo_index(combo.selected()) else {
                     return;
                 };
+                this.cancel_manual_autosave();
                 match mode {
                     FanControlMode::QuietCurve => {
-                        imp.manual_pending_edit.set(false);
                         this.set_manual_rows_visible(false);
                         this.dispatch_action(
                             CoolingAction::SetFanModeCurve,
-                            i18n("Switched fans to quiet thermal curve"),
+                            Some(i18n("Switched fans to quiet thermal curve")),
                         );
                     }
                     FanControlMode::FirmwareAuto => {
-                        imp.manual_pending_edit.set(false);
                         this.set_manual_rows_visible(false);
                         this.dispatch_action(
                             CoolingAction::SetFanModeAuto,
-                            i18n("Switched fans to EC firmware automatic mode"),
+                            Some(i18n("Switched fans to EC firmware automatic mode")),
                         );
                     }
                     FanControlMode::Manual => {
-                        imp.manual_pending_edit.set(true);
                         this.set_manual_rows_visible(true);
+                        let (cpu_duty, gpu_duty) = this.current_slider_duties();
+                        let msg = i18n_f(
+                            "Manual fan PWM saved: CPU {} %, GPU {} %",
+                            &[&cpu_duty.to_string(), &gpu_duty.to_string()],
+                        );
+                        this.dispatch_action(
+                            CoolingAction::SetFanManual { cpu_duty, gpu_duty },
+                            Some(msg),
+                        );
                     }
                 }
+            }
+        ));
+
+        imp.manual_cpu_scale.connect_value_changed(clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.schedule_manual_autosave();
+            }
+        ));
+
+        imp.manual_gpu_scale.connect_value_changed(clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.schedule_manual_autosave();
             }
         ));
 
@@ -374,26 +471,27 @@ impl ResCooling {
             #[weak(rename_to = this)]
             self,
             move |_| {
-                let imp = this.imp();
-                let cpu_duty = imp.manual_cpu_scale.value().round().clamp(0.0, 100.0) as u8;
-                let gpu_duty = imp.manual_gpu_scale.value().round().clamp(0.0, 100.0) as u8;
-                imp.manual_pending_edit.set(false);
+                this.cancel_manual_autosave();
+                let (cpu_duty, gpu_duty) = this.current_slider_duties();
                 let msg = i18n_f(
-                    "Manual fan PWM applied: CPU {} %, GPU {} %",
+                    "Manual fan PWM saved: CPU {} %, GPU {} %",
                     &[&cpu_duty.to_string(), &gpu_duty.to_string()],
                 );
-                this.dispatch_action(CoolingAction::SetFanManual { cpu_duty, gpu_duty }, msg);
+                this.dispatch_action(
+                    CoolingAction::SetFanManual { cpu_duty, gpu_duty },
+                    Some(msg),
+                );
             }
         ));
     }
 
-    fn dispatch_action(&self, action: CoolingAction, success_message: String) {
+    fn dispatch_action(&self, action: CoolingAction, success_message: Option<String>) {
         let imp = self.imp();
         if imp.action_in_flight.get() {
+            *imp.queued_action.borrow_mut() = Some((action, success_message));
             return;
         }
         imp.action_in_flight.set(true);
-        imp.control_group.set_sensitive(false);
 
         let (tx, rx) = async_channel::bounded(1);
         std::thread::spawn(move || {
@@ -408,15 +506,23 @@ impl ResCooling {
                 if let Ok(result) = rx.recv().await {
                     let imp = this.imp();
                     imp.action_in_flight.set(false);
-                    imp.control_group.set_sensitive(true);
                     match result {
                         Ok(()) => {
-                            imp.toast_overlay.add_toast(Toast::new(&success_message));
+                            if let Some(msg) = success_message {
+                                imp.toast_overlay.add_toast(Toast::new(&msg));
+                            }
                         }
                         Err(err) => {
-                            let msg = i18n_f("Failed to apply cooling setting: {}", &[&err.to_string()]);
+                            let msg = i18n_f(
+                                "Failed to apply cooling setting: {}",
+                                &[&err.to_string()],
+                            );
                             imp.toast_overlay.add_toast(Toast::new(&msg));
                         }
+                    }
+                    let next = imp.queued_action.borrow_mut().take();
+                    if let Some((next_action, next_msg)) = next {
+                        this.dispatch_action(next_action, next_msg);
                     }
                 }
             }
@@ -444,30 +550,35 @@ impl ResCooling {
 
             let mut fan_boxes = imp.fan_boxes.borrow_mut();
             for (idx, fan) in data.fans.iter().enumerate() {
-                let graph_box = fan_boxes
-                    .entry(fan.id.clone())
-                    .or_insert_with(|| {
-                        let gb = ResGraphBox::new();
-                        gb.set_title_label(&fan.label);
-                        let color = match idx {
-                            0 => Self::MAIN_GRAPH_COLOR,
-                            1 => Self::SECONDARY_FAN_COLOR,
-                            _ => Self::TERTIARY_FAN_COLOR,
-                        };
-                        gb.graph().set_graph_color(color[0], color[1], color[2]);
-                        gb.graph().set_locked_max_y(None);
-                        imp.fans_group.add(&gb);
-                        gb
-                    });
+                let graph_box = fan_boxes.entry(fan.id.clone()).or_insert_with(|| {
+                    let gb = ResGraphBox::new();
+                    gb.set_title_label(&fan.label);
+                    let color = match idx {
+                        0 => Self::MAIN_GRAPH_COLOR,
+                        1 => Self::SECONDARY_FAN_COLOR,
+                        _ => Self::TERTIARY_FAN_COLOR,
+                    };
+                    gb.graph().set_graph_color(color[0], color[1], color[2]);
+                    gb.graph().set_locked_max_y(None);
+                    imp.fans_group.add(&gb);
+                    gb
+                });
                 graph_box.set_title_label(&fan.label);
-                graph_box.add_fan_point(Some(fan), data.thunderobot.fan_service_active);
+                graph_box.add_fan_point(
+                    Some(fan),
+                    data.thunderobot.fan_mode,
+                    data.thunderobot.fan_service_active,
+                );
             }
         }
 
         // 2. Update Thunderobot control & platform status
         imp.control_group.set_visible(data.thunderobot.present);
 
-        if data.thunderobot.present && !imp.action_in_flight.get() {
+        if data.thunderobot.present
+            && !imp.action_in_flight.get()
+            && !imp.manual_debounce_pending.get()
+        {
             imp.updating_controls.set(true);
 
             if let Some(profile) = data.thunderobot.profile
@@ -476,22 +587,34 @@ impl ResCooling {
                 imp.profile_row.set_selected(profile.combo_index());
             }
 
-            if !imp.manual_pending_edit.get()
-                && let Some(mode) = data.thunderobot.fan_mode
-            {
+            if let Some(mode) = data.thunderobot.fan_mode {
                 if imp.fan_mode_row.selected() != mode.combo_index() {
                     imp.fan_mode_row.set_selected(mode.combo_index());
                 }
                 self.set_manual_rows_visible(mode == FanControlMode::Manual);
             }
 
-            if !imp.sliders_initialized.get() {
-                if let Some(cpu_duty) = data.cpu_fan().and_then(|f| f.duty_percent) {
-                    imp.manual_cpu_scale.set_value(f64::from(cpu_duty));
+            if let Some(saved_cpu) = data.thunderobot.saved_cpu_duty {
+                if (imp.manual_cpu_scale.value().round() as u8) != saved_cpu {
+                    imp.manual_cpu_scale.set_value(f64::from(saved_cpu));
                 }
-                if let Some(gpu_duty) = data.gpu_fan().and_then(|f| f.duty_percent) {
-                    imp.manual_gpu_scale.set_value(f64::from(gpu_duty));
+                imp.sliders_initialized.set(true);
+            } else if !imp.sliders_initialized.get()
+                && let Some(cpu_duty) = data.cpu_fan().and_then(|f| f.duty_percent)
+            {
+                imp.manual_cpu_scale.set_value(f64::from(cpu_duty));
+                imp.sliders_initialized.set(true);
+            }
+
+            if let Some(saved_gpu) = data.thunderobot.saved_gpu_duty {
+                if (imp.manual_gpu_scale.value().round() as u8) != saved_gpu {
+                    imp.manual_gpu_scale.set_value(f64::from(saved_gpu));
                 }
+                imp.sliders_initialized.set(true);
+            } else if !imp.sliders_initialized.get()
+                && let Some(gpu_duty) = data.gpu_fan().and_then(|f| f.duty_percent)
+            {
+                imp.manual_gpu_scale.set_value(f64::from(gpu_duty));
                 imp.sliders_initialized.set(true);
             }
 
@@ -504,7 +627,8 @@ impl ResCooling {
             || data.thunderobot.dgpu_runtime_status.is_some();
         imp.platform_group.set_visible(has_platform_info);
 
-        imp.fan_boost_row.set_visible(data.thunderobot.fan_boost.is_some());
+        imp.fan_boost_row
+            .set_visible(data.thunderobot.fan_boost.is_some());
         if let Some(boost) = data.thunderobot.fan_boost {
             imp.fan_boost_row.set_subtitle(&if boost {
                 i18n("Active (Maximum Speed)")
@@ -536,7 +660,8 @@ impl ResCooling {
         }
         imp.cpu_limit_row.set_visible(!cpu_status_parts.is_empty());
         if !cpu_status_parts.is_empty() {
-            imp.cpu_limit_row.set_subtitle(&cpu_status_parts.join(" · "));
+            imp.cpu_limit_row
+                .set_subtitle(&cpu_status_parts.join(" · "));
         }
 
         imp.dgpu_state_row
