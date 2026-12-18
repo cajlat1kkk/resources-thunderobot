@@ -1,5 +1,6 @@
 pub mod app;
 pub mod battery;
+pub mod cooling;
 pub mod cpu;
 pub mod drive;
 pub mod gpu;

@@ -11,6 +11,7 @@
     <file preprocess="xml-stripblanks" alias="downstream-symbolic.svg">icons/downstream-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="emmc-symbolic.svg">icons/emmc-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="ethernet-symbolic.svg">icons/ethernet-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="fan-symbolic.svg">icons/fan-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="flash-storage-symbolic.svg">icons/flash-storage-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="floppy-symbolic.svg">icons/floppy-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="generic-process-symbolic.svg">icons/generic-process-symbolic.svg</file>
@@ -59,6 +60,7 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/dialogs/settings_dialog.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/pages/applications.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/pages/battery.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/pages/cooling.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/pages/cpu.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/pages/drive.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/pages/gpu.ui</file>

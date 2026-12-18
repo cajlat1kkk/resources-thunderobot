@@ -5,11 +5,12 @@ use process_data::gpu_usage::GpuIdentifier;
 use std::fmt::Write;
 
 use crate::config::DEVLOPMENT_BUILD;
+use crate::devices::cooling::{CoolingData, FanReading, FanRole};
 use crate::devices::gpu::{Gpu, GpuData};
 use crate::devices::link::Link;
 use crate::ui::{gpu_npu_usage_string, set_subtitle_converted_maybe};
 use crate::utils::i18n::i18n;
-use crate::utils::units::{convert_fraction, convert_frequency, convert_power};
+use crate::utils::units::{convert_fraction, convert_frequency, convert_power, convert_rpm};
 
 pub const TAB_ID_PREFIX: &str = "gpu";
 
@@ -46,6 +47,8 @@ mod imp {
         pub vram_usage: TemplateChild<ResGraphBox>,
         #[template_child]
         pub temperature: TemplateChild<ResGraphBox>,
+        #[template_child]
+        pub gpu_fan: TemplateChild<ResGraphBox>,
         #[template_child]
         pub power_usage: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -109,6 +112,7 @@ mod imp {
                 encode_decode_combined_usage: Default::default(),
                 vram_usage: Default::default(),
                 temperature: Default::default(),
+                gpu_fan: Default::default(),
                 power_usage: Default::default(),
                 gpu_clockspeed: Default::default(),
                 vram_clockspeed: Default::default(),
@@ -245,6 +249,11 @@ impl ResGPU {
         imp.temperature.graph().set_graph_color(0xa5, 0x1d, 0x2d);
         imp.temperature.graph().set_locked_max_y(None);
 
+        imp.gpu_fan.set_title_label(&i18n("GPU Fan"));
+        imp.gpu_fan.graph().set_graph_color(0x21, 0x90, 0xa4);
+        imp.gpu_fan.graph().set_locked_max_y(None);
+        imp.gpu_fan.set_visible(false);
+
         imp.manufacturer.set_subtitle(
             &gpu.get_vendor()
                 .map_or_else(|_| i18n("N/A"), |vendor| vendor.name().to_string()),
@@ -272,7 +281,7 @@ impl ResGPU {
         }
     }
 
-    pub fn refresh_page(&self, gpu_data: &GpuData) {
+    pub fn refresh_page(&self, gpu_data: &GpuData, cooling_data: Option<&CoolingData>) {
         trace!(
             "Refreshing ResGPU ({}, {})…",
             self.tab_detail_string(),
@@ -295,7 +304,9 @@ impl ResGPU {
             power_cap,
             power_cap_max,
             link,
+            fan_rpm,
             nvidia: _,
+            intel,
         } = gpu_data;
 
         imp.gpu_usage.add_fraction_point(*usage_fraction);
@@ -356,17 +367,59 @@ impl ResGPU {
         set_subtitle_converted_maybe(*vram_speed, convert_frequency, &imp.vram_clockspeed);
 
         set_subtitle_converted_maybe(*power_cap_max, convert_power, &imp.max_power_cap);
-        imp.temperature.add_temperature_point(*temperature);
+
+        let effective_temp = temperature.or_else(|| {
+            if !*intel {
+                cooling_data.and_then(|c| c.thunderobot.ec_gpu_temp)
+            } else {
+                None
+            }
+        });
+        imp.temperature.add_temperature_point(effective_temp);
+
+        let fallback_fan = fan_rpm.map(|rpm| FanReading {
+            id: "gpu-fan".into(),
+            chip_name: "gpu".into(),
+            channel: 1,
+            role: FanRole::Gpu,
+            label: i18n("GPU Fan"),
+            rpm: Some(rpm),
+            max_rpm: None,
+            pwm_raw: None,
+            duty_percent: None,
+            pwm_enable: None,
+        });
+
+        let active_gpu_fan = if !*intel {
+            cooling_data
+                .and_then(CoolingData::gpu_fan)
+                .or(fallback_fan.as_ref())
+        } else {
+            fallback_fan.as_ref()
+        };
+
+        let fan_service_active = cooling_data.is_some_and(|c| c.thunderobot.fan_service_active);
+        imp.gpu_fan.set_visible(active_gpu_fan.is_some());
+        if let Some(fan) = active_gpu_fan {
+            imp.gpu_fan.set_title_label(&fan.label);
+            imp.gpu_fan.add_fan_point(Some(fan), fan_service_active);
+        }
 
         set_subtitle_converted_maybe(link.as_ref(), Link::to_string, &imp.link);
 
         self.set_property("usage", usage_fraction.unwrap_or(0.0));
 
-        self.set_tab_usage_labels(gpu_npu_usage_string(
+        let mut labels = gpu_npu_usage_string(
             *usage_fraction,
             *used_vram,
             *total_vram,
-            *temperature,
-        ));
+            effective_temp,
+        );
+        if let Some(fan) = active_gpu_fan
+            && let Some(rpm) = fan.rpm
+        {
+            labels.add_with_icon("fan-symbolic", &fan.label, convert_rpm(f64::from(rpm)));
+        }
+        self.set_tab_usage_labels(labels);
     }
 }

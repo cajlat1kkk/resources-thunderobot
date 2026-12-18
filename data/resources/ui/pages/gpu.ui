@@ -67,6 +67,9 @@
                     <child>
                       <object class="ResGraphBox" id="temperature"/>
                     </child>
+                    <child>
+                      <object class="ResGraphBox" id="gpu_fan"/>
+                    </child>
                   </object>
                 </child>
                 <child>

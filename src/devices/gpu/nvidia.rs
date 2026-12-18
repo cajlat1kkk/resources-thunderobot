@@ -208,4 +208,13 @@ impl GpuImpl for NvidiaGpu {
             .map(|constraints| (f64::from(constraints.max_limit)) / 1000.0)
             .or_else(|_| self.hwmon_power_cap_max())
     }
+
+    fn fan_rpm(&self) -> Result<u32> {
+        Self::nvml_device(&self.pci_slot_string)
+            .and_then(|dev| {
+                dev.fan_speed_rpm(0)
+                    .context("unable to get fan RPM through NVML")
+            })
+            .or_else(|_| self.hwmon_fan_rpm())
+    }
 }

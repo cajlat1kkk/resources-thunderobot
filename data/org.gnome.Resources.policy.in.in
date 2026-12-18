@@ -15,4 +15,14 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">@libexecdir@/resources-kill</annotate>
   </action>
+  <action id="org.gnome.Resources.cooling">
+    <description>Control Power Profile and Fans</description>
+    <message>Authentication is required to change hardware power profiles or fan speeds</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@libexecdir@/resources-cooling</annotate>
+  </action>
 </policyconfig>

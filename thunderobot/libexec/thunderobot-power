@@ -1,0 +1,73 @@
+#!/bin/sh
+set -eu
+
+config_dir=/etc/thunderobot-power
+startup_profile=$config_dir/startup-profile
+firmware_profile=/sys/devices/thunderobot_power/profile
+cpu_limit=/sys/devices/system/cpu/intel_pstate/max_perf_pct
+runtime_dir=/run/thunderobot-power
+saved_limit=$runtime_dir/previous-max-perf-pct
+office_limit=40
+
+sync_cpu_limit() {
+    [ -e "$cpu_limit" ] || return 0
+    read -r current < "$cpu_limit" || return 1
+    if [ "$1" = 2 ]; then
+        if [ "$current" -gt "$office_limit" ]; then
+            printf '%s\n' "$current" > "$saved_limit.tmp" &&
+                mv -fT "$saved_limit.tmp" "$saved_limit" || return 1
+            printf '%s\n' "$office_limit" > "$cpu_limit" || return 1
+        fi
+    elif [ -f "$saved_limit" ]; then
+        read -r previous < "$saved_limit" || return 1
+        if [ "$current" -eq "$office_limit" ]; then
+            printf '%s\n' "$previous" > "$cpu_limit" || return 1
+        fi
+        rm -f -- "$saved_limit"
+    fi
+}
+
+apply_profile() {
+    read -r old_profile < "$firmware_profile"
+    case "$1" in
+        firmware) requested=$old_profile ;;
+        0|1|2) requested=$1 ;;
+        *) exit 2 ;;
+    esac
+    printf '%s\n' "$requested" > "$firmware_profile"
+    if ! sync_cpu_limit "$requested"; then
+        printf '%s\n' "$old_profile" > "$firmware_profile"
+        sync_cpu_limit "$old_profile"
+        return 1
+    fi
+}
+
+case "${1:-}" in
+    apply-default|set-current)
+        case "$1" in
+            apply-default)
+                [ "$#" -eq 1 ] || exit 2
+                [ -f "$startup_profile" ] || exit 0
+                read -r profile < "$startup_profile"
+                ;;
+            set-current)
+                [ "$#" -eq 2 ] || exit 2
+                case "$2" in 0|1|2) profile=$2 ;; *) exit 2 ;; esac
+                ;;
+        esac
+        install -d -m 0700 "$runtime_dir"
+        exec 9< "$runtime_dir"
+        flock -x 9
+        apply_profile "$profile"
+        ;;
+    set-default)
+        [ "$#" -eq 2 ] || exit 2
+        case "$2" in 0|1|2|firmware) ;; *) exit 2 ;; esac
+        stage="$(mktemp "$config_dir/.startup-profile.XXXXXX")"
+        trap 'rm -f -- "$stage"' EXIT
+        printf '%s\n' "$2" > "$stage"
+        chmod 0644 "$stage"
+        mv -T -- "$stage" "$startup_profile"
+        ;;
+    *) exit 2 ;;
+esac

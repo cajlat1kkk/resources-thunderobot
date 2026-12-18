@@ -105,3 +105,18 @@ copy_adjust_binary = custom_target(
     '@OUTPUT@',
   ],
 )
+
+copy_cooling_binary = custom_target(
+  'cp-cooling-binary',
+  depends: cargo_build,
+  build_by_default: true,
+  build_always_stale: true,
+  install: true,
+  install_dir: libexecdir,
+  output: meson.project_name() + '-cooling',
+  command: [
+    'cp',
+    'src' / rust_target / meson.project_name() + '-cooling',
+    '@OUTPUT@',
+  ],
+)

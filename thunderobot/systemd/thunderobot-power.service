@@ -1,0 +1,13 @@
+[Unit]
+Description=Expose Thunderobot sensors and apply the startup profile
+Before=display-manager.service
+ConditionPathExists=/sys/firmware/acpi/tables/DSDT
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/modprobe thunderobot_profile
+ExecStartPost=/usr/local/libexec/thunderobot-power apply-default
+
+[Install]
+WantedBy=multi-user.target

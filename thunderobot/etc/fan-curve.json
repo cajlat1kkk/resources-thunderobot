@@ -1,0 +1,25 @@
+{
+  "poll_interval_sec": 2.0,
+  "active_profiles": ["2"],
+  "fan1": {
+    "base_duty": 22,
+    "auto_temp": 80,
+    "auto_recover_temp": 73,
+    "steps": [
+      { "up": 57, "down": 51, "duty": 30 },
+      { "up": 65, "down": 59, "duty": 42 },
+      { "up": 73, "down": 67, "duty": 58 }
+    ]
+  },
+  "fan2": {
+    "base_duty": 22,
+    "auto_temp": 76,
+    "auto_recover_temp": 70,
+    "cpu_assist_offset_sleeping": 10,
+    "cpu_assist_offset_active": 6,
+    "steps": [
+      { "up": 61, "down": 55, "duty": 32 },
+      { "up": 69, "down": 63, "duty": 46 }
+    ]
+  }
+}

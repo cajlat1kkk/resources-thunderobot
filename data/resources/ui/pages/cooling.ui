@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="ResCooling" parent="AdwBin">
+    <property name="child">
+      <object class="AdwToastOverlay" id="toast_overlay">
+        <property name="child">
+          <object class="GtkScrolledWindow">
+            <child>
+              <object class="AdwClamp">
+                <property name="maximum-size">768</property>
+                <child>
+                  <object class="GtkBox">
+                    <property name="margin-top">24</property>
+                    <property name="margin-bottom">24</property>
+                    <property name="margin-start">16</property>
+                    <property name="margin-end">16</property>
+                    <property name="spacing">24</property>
+                    <property name="orientation">vertical</property>
+                    <property name="hexpand">true</property>
+                    <property name="valign">start</property>
+                    <property name="vexpand">true</property>
+                    <child>
+                      <object class="AdwPreferencesGroup" id="fans_group">
+                        <property name="title" translatable="yes">Fans</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwPreferencesGroup" id="control_group">
+                        <property name="title" translatable="yes">Power &amp; Fan Control</property>
+                        <child>
+                          <object class="AdwComboRow" id="profile_row">
+                            <property name="title" translatable="yes">Power Profile</property>
+                            <property name="subtitle" translatable="yes">Firmware thermal limit and processor cap</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwSwitchRow" id="save_startup_row">
+                            <property name="title" translatable="yes">Apply Profile on Startup</property>
+                            <property name="subtitle" translatable="yes">Remember selected power profile across reboots</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwComboRow" id="fan_mode_row">
+                            <property name="title" translatable="yes">Fan Control Mode</property>
+                            <property name="subtitle" translatable="yes">Quiet thermal curve, EC firmware auto, or manual PWM</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwActionRow" id="manual_cpu_row">
+                            <property name="title" translatable="yes">CPU Fan Duty</property>
+                            <child type="suffix">
+                              <object class="GtkScale" id="manual_cpu_scale">
+                                <property name="orientation">horizontal</property>
+                                <property name="width-request">210</property>
+                                <property name="valign">center</property>
+                                <property name="draw-value">true</property>
+                                <property name="value-pos">left</property>
+                                <property name="digits">0</property>
+                                <property name="adjustment">
+                                  <object class="GtkAdjustment">
+                                    <property name="lower">0</property>
+                                    <property name="upper">100</property>
+                                    <property name="step-increment">5</property>
+                                    <property name="page-increment">10</property>
+                                    <property name="value">35</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwActionRow" id="manual_gpu_row">
+                            <property name="title" translatable="yes">GPU Fan Duty</property>
+                            <child type="suffix">
+                              <object class="GtkScale" id="manual_gpu_scale">
+                                <property name="orientation">horizontal</property>
+                                <property name="width-request">210</property>
+                                <property name="valign">center</property>
+                                <property name="draw-value">true</property>
+                                <property name="value-pos">left</property>
+                                <property name="digits">0</property>
+                                <property name="adjustment">
+                                  <object class="GtkAdjustment">
+                                    <property name="lower">0</property>
+                                    <property name="upper">100</property>
+                                    <property name="step-increment">5</property>
+                                    <property name="page-increment">10</property>
+                                    <property name="value">30</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwActionRow" id="apply_manual_row">
+                            <property name="title" translatable="yes">Apply Manual Fan Speed</property>
+                            <property name="subtitle" translatable="yes">Stops thunderobot-fan curve daemon while manual PWM is active</property>
+                            <child type="suffix">
+                              <object class="GtkButton" id="apply_manual_button">
+                                <property name="label" translatable="yes">Apply</property>
+                                <property name="valign">center</property>
+                                <style>
+                                  <class name="suggested-action"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwPreferencesGroup" id="platform_group">
+                        <property name="title" translatable="yes">Platform Status</property>
+                        <child>
+                          <object class="AdwActionRow" id="fan_boost_row">
+                            <style>
+                              <class name="property"/>
+                            </style>
+                            <property name="subtitle-selectable">true</property>
+                            <property name="title" translatable="yes">Hardware Fan Boost</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwActionRow" id="cpu_limit_row">
+                            <style>
+                              <class name="property"/>
+                            </style>
+                            <property name="subtitle-selectable">true</property>
+                            <property name="title" translatable="yes">Processor Limit &amp; Turbo</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwActionRow" id="dgpu_state_row">
+                            <style>
+                              <class name="property"/>
+                            </style>
+                            <property name="subtitle-selectable">true</property>
+                            <property name="title" translatable="yes">Discrete GPU Power State</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwPreferencesGroup" id="thermals_group">
+                        <property name="title" translatable="yes">Temperature Sensors</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

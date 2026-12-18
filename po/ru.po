@@ -2222,3 +2222,186 @@ msgstr "{} Тфлопс"
 
 #~ msgid "Monitor your system resources and processes"
 #~ msgstr "Контролируйте системные ресурсы и процессы"
+
+msgid "Cooling"
+msgstr "Охлаждение"
+
+msgid "Fans & Thermal Sensors"
+msgstr "Кулеры и температурные датчики"
+
+msgid "Fans"
+msgstr "Вентиляторы"
+
+msgid "Power & Fan Control"
+msgstr "Питание и управление кулерами"
+
+msgid "Power Profile"
+msgstr "Профиль питания"
+
+msgid "Firmware thermal limit and processor cap"
+msgstr "Тепловой пакет прошивки и лимит частоты процессора"
+
+msgid "Apply Profile on Startup"
+msgstr "Применять профиль при запуске"
+
+msgid "Remember selected power profile across reboots"
+msgstr "Сохранять выбранный профиль питания после перезагрузки"
+
+msgid "Fan Control Mode"
+msgstr "Режим управления кулерами"
+
+msgid "Quiet thermal curve, EC firmware auto, or manual PWM"
+msgstr "Тихая кривая по температуре, авто EC или ручной ШИМ"
+
+msgid "CPU Fan Duty"
+msgstr "ШИМ кулера ЦП"
+
+msgid "GPU Fan Duty"
+msgstr "ШИМ кулера GPU"
+
+msgid "Apply Manual Fan Speed"
+msgstr "Применить ручную скорость кулеров"
+
+msgid "Stops thunderobot-fan curve daemon while manual PWM is active"
+msgstr "Останавливает службу кривой thunderobot-fan на время ручного ШИМ"
+
+msgid "Platform Status"
+msgstr "Состояние платформы"
+
+msgid "Hardware Fan Boost"
+msgstr "Аппаратный Fan Boost"
+
+msgid "Processor Limit & Turbo"
+msgstr "Частота, лимит и Turbo ЦП"
+
+msgid "Discrete GPU Power State"
+msgstr "Состояние дискретного видеоадаптера"
+
+msgid "Temperature Sensors"
+msgstr "Температурные датчики"
+
+msgid "CPU Fan"
+msgstr "Кулер ЦП"
+
+msgid "GPU Fan"
+msgstr "Кулер GPU"
+
+msgid "Fan {}"
+msgstr "Кулер {}"
+
+msgid "{} RPM"
+msgstr "{} об/мин"
+
+msgid "PWM {} %"
+msgstr "ШИМ {} %"
+
+msgid "Curve"
+msgstr "Кривая"
+
+msgid "Manual"
+msgstr "Ручной"
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Max Speed"
+msgstr "Макс."
+
+msgid "Quiet / Office"
+msgstr "Тихий / Офисный"
+
+msgid "Quiet / Office (40% CPU Cap)"
+msgstr "Тихий / Офисный (лимит ЦП 40 %)"
+
+msgid "Balanced"
+msgstr "Сбалансированный"
+
+msgid "Quiet Curve (thunderobot-fan)"
+msgstr "Тихая кривая (thunderobot-fan)"
+
+msgid "Automatic (EC Firmware)"
+msgstr "Автоматический (прошивка EC)"
+
+msgid "Manual (PWM %)"
+msgstr "Ручной (ШИМ %)"
+
+msgid "CPU (EC Controller)"
+msgstr "ЦП (контроллер EC)"
+
+msgid "GPU (EC Controller)"
+msgstr "Видеоадаптер (контроллер EC)"
+
+msgid "CPU Package & Cores"
+msgstr "Пакет и ядра ЦП"
+
+msgid "cores"
+msgstr "ядра"
+
+msgid "controller"
+msgstr "контроллер"
+
+msgid "Wi-Fi Adapter"
+msgstr "Адаптер Wi-Fi"
+
+msgid "Motherboard Zones"
+msgstr "Датчики платы"
+
+msgid "Power profile set to {}"
+msgstr "Установлен профиль питания: {}"
+
+msgid "Startup power profile saved: {}"
+msgstr "Профиль запуска сохранён: {}"
+
+msgid "Switched fans to quiet thermal curve"
+msgstr "Кулеры переведены на тихую температурную кривую"
+
+msgid "Switched fans to EC firmware automatic mode"
+msgstr "Кулеры переведены в автоматический режим прошивки EC"
+
+msgid "Manual fan PWM applied: CPU {} %, GPU {} %"
+msgstr "Ручной ШИМ кулеров установлен: ЦП {} %, GPU {} %"
+
+msgid "Failed to apply cooling setting: {}"
+msgstr "Не удалось применить настройку охлаждения: {}"
+
+msgid "No hardware fan tachometers detected"
+msgstr "Аппаратные датчики оборотов кулеров не обнаружены"
+
+msgid "Active (Maximum Speed)"
+msgstr "Включён (максимальные обороты)"
+
+msgid "Off"
+msgstr "Выключен"
+
+msgid "Limit {} %"
+msgstr "Лимит {} %"
+
+msgid "Turbo On"
+msgstr "Turbo включён"
+
+msgid "Turbo Off"
+msgstr "Turbo выключен"
+
+msgid "AC Power"
+msgstr "От сети"
+
+msgid "On Battery"
+msgstr "От батареи"
+
+msgid "Sleeping (Power Saving)"
+msgstr "Спит (энергосбережение)"
+
+msgid "Active"
+msgstr "Активен"
+
+msgid "Current Frequency"
+msgstr "Текущая частота"
+
+msgid "Peak"
+msgstr "пик"
+
+msgid "Control Power Profile and Fans"
+msgstr "Управление профилем питания и кулерами"
+
+msgid "Authentication is required to change hardware power profiles or fan speeds"
+msgstr "Необходима аутентификация для изменения профиля питания или скорости кулеров"

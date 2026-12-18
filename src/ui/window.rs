@@ -13,6 +13,7 @@ use crate::application::Application;
 use crate::config::DEVLOPMENT_BUILD;
 use crate::devices::app::AppsContext;
 use crate::devices::battery::{Battery, BatteryData};
+use crate::devices::cooling::CoolingData;
 use crate::devices::cpu::{self, CpuData};
 use crate::devices::drive::{Drive, DriveData};
 use crate::devices::gpu::{Gpu, GpuData};
@@ -23,6 +24,7 @@ use crate::devices::process::{Process, ProcessAction};
 use crate::gui::ARGS;
 use crate::ui::pages::applications::ResApplications;
 use crate::ui::pages::battery::ResBattery;
+use crate::ui::pages::cooling::ResCooling;
 use crate::ui::pages::drive::ResDrive;
 use crate::ui::pages::processes::ResProcesses;
 use crate::utils::i18n::{i18n, i18n_f, ni18n_f};
@@ -106,6 +108,8 @@ mod imp {
 
         pub npu_pages: RefCell<HashMap<PciSlot, (Npu, adw::ToolbarView)>>,
 
+        pub cooling_page: RefCell<Option<adw::ToolbarView>>,
+
         pub apps_context: RefCell<AppsContext>,
 
         pub pause_updates: Cell<bool>,
@@ -143,6 +147,7 @@ mod imp {
                 processor_window_title: TemplateChild::default(),
                 gpu_pages: RefCell::default(),
                 npu_pages: RefCell::default(),
+                cooling_page: RefCell::default(),
             }
         }
     }
@@ -208,6 +213,7 @@ glib::wrapper! {
 
 struct RefreshData {
     cpu_data: Option<CpuData>,
+    cooling_data: Option<CoolingData>,
     mem_data: Option<Result<MemoryData>>,
     gpu_data: Vec<GpuData>,
     npu_data: Vec<NpuData>,
@@ -296,6 +302,19 @@ impl MainWindow {
 
         if !ARGS.disable_npu_monitoring {
             self.init_npu_pages();
+        }
+
+        if CoolingData::has_cooling_hardware() {
+            let initial_cooling = CoolingData::new(None);
+            let page = ResCooling::new();
+            let title = if initial_cooling.thunderobot.present {
+                format!("{} · Thunderobot", i18n("Cooling"))
+            } else {
+                i18n("Cooling")
+            };
+            page.init(&initial_cooling);
+            let added = self.add_page(&page, &title, &i18n("Fans & Thermal Sensors"));
+            *imp.cooling_page.borrow_mut() = Some(added);
         }
 
         let main_context = MainContext::default();
@@ -530,6 +549,10 @@ impl MainWindow {
             Some(CpuData::new(logical_cpus))
         };
 
+        let cooling_data = Some(CoolingData::new(
+            cpu_data.as_ref().map(|c| c.frequencies.as_slice()),
+        ));
+
         let mem_data = if ARGS.disable_memory_monitoring {
             None
         } else {
@@ -608,6 +631,7 @@ impl MainWindow {
 
         let refresh_data = RefreshData {
             cpu_data,
+            cooling_data,
             mem_data,
             gpu_data,
             npu_data,
@@ -634,6 +658,7 @@ impl MainWindow {
 
         let RefreshData {
             cpu_data,
+            cooling_data,
             mem_data,
             gpu_data,
             npu_data,
@@ -715,7 +740,7 @@ impl MainWindow {
                 }
             }
 
-            page.refresh_page(&gpu_data);
+            page.refresh_page(&gpu_data, cooling_data.as_ref());
         }
 
         /*
@@ -747,7 +772,17 @@ impl MainWindow {
          * Cpu
          */
         if let Some(cpu_data) = cpu_data {
-            imp.cpu.refresh_page(&cpu_data);
+            imp.cpu.refresh_page(&cpu_data, cooling_data.as_ref());
+        }
+
+        /*
+         * Cooling
+         */
+        if let (Some(toolbar), Some(cooling)) =
+            (imp.cooling_page.borrow().as_ref(), cooling_data.as_ref())
+            && let Some(page) = toolbar.content().and_downcast::<ResCooling>()
+        {
+            page.refresh_page(cooling);
         }
 
         /*

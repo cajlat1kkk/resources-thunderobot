@@ -1,0 +1,52 @@
+pkgname=resources
+pkgver=51.0
+pkgrel=4
+pkgdesc="Monitor for system resources and processes (with hwmon fans & Thunderobot cooling control)"
+arch=('x86_64' 'x86_64_v3')
+url="https://github.com/cajlat1kkk/resources-thunderobot"
+license=('GPL-3.0-or-later')
+groups=('gnome-circle')
+depends=(
+  'cairo'
+  'dconf'
+  'glib2'
+  'glibc'
+  'graphene'
+  'gtk4'
+  'hicolor-icon-theme'
+  'libadwaita'
+  'libgcc'
+  'libsoup3'
+  'polkit'
+)
+makedepends=(
+  'appstream'
+  'git'
+  'meson'
+  'rust'
+)
+options=('!debug' '!lto')
+
+build() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  meson setup "$srcdir/build" "$repo_root" \
+    --prefix=/usr \
+    --libexecdir=lib \
+    -Dprofile=release
+  meson compile -C "$srcdir/build"
+}
+
+check() {
+  meson test -C "$srcdir/build" validate-desktop validate-appdata validate-gschema
+}
+
+package() {
+  DESTDIR="$pkgdir" meson install -C "$srcdir/build" --no-rebuild
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/dbus-1/services/org.gnome.Resources.service" <<'EOF'
+[D-BUS Service]
+Name=org.gnome.Resources
+Exec=/usr/bin/resources --gapplication-service
+EOF
+}

@@ -57,7 +57,7 @@ pub struct Args {
     pub no_suspend_pause: bool,
 
     /// Open tab specified by ID.
-    /// Valid IDs are: "applications", "processes", "cpu", "memory", "gpu-$PCI_SLOT$",
+    /// Valid IDs are: "applications", "processes", "cpu", "memory", "cooling", "gpu-$PCI_SLOT$",
     /// "drive-$MODEL_NAME_OR_DEVICE_NAME$", "network-$INTERFACE_NAME$",
     /// "battery-$MANUFACTURER$-$MODEL_NAME$-$DEVICE_NAME$"
     #[arg(short = 't', long)]

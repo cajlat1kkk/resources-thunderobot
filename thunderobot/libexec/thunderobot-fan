@@ -1,0 +1,237 @@
+#!/usr/bin/python3
+"""Quiet thermal fan-curve controller for Thunderobot NLXB TP122."""
+import json
+import signal
+import sys
+import time
+from pathlib import Path
+
+CONFIG_PATH = Path("/etc/thunderobot-power/fan-curve.json")
+LAPTOP_DIR = Path("/sys/devices/thunderobot_power")
+GPU_STATUS_PATH = Path("/sys/bus/pci/devices/0000:01:00.0/power/runtime_status")
+HWMON_CLASS = Path("/sys/class/hwmon")
+
+DEFAULT_CONFIG = {
+    "poll_interval_sec": 2.0,
+    "active_profiles": ["2"],
+    "fan1": {
+        "base_duty": 0,
+        "auto_temp": 80,
+        "auto_recover_temp": 73,
+        "steps": [
+            {"up": 48, "down": 42, "duty": 22},
+            {"up": 57, "down": 51, "duty": 30},
+            {"up": 65, "down": 59, "duty": 42},
+            {"up": 73, "down": 67, "duty": 58},
+        ],
+    },
+    "fan2": {
+        "base_duty": 0,
+        "auto_temp": 76,
+        "auto_recover_temp": 70,
+        "cpu_assist_offset_sleeping": 10,
+        "cpu_assist_offset_active": 6,
+        "steps": [
+            {"up": 52, "down": 45, "duty": 22},
+            {"up": 61, "down": 55, "duty": 32},
+            {"up": 69, "down": 63, "duty": 46},
+        ],
+    },
+}
+
+
+class CurveTracker:
+    def __init__(self, cfg):
+        self.base_duty = int(cfg.get("base_duty", 0))
+        self.auto_temp = float(cfg.get("auto_temp", 80))
+        self.auto_recover_temp = float(cfg.get("auto_recover_temp", 73))
+        self.steps = list(cfg.get("steps", []))
+        self.level = 0
+        self.in_auto = False
+
+    def reset(self):
+        self.level = 0
+        self.in_auto = False
+
+    def update(self, temp):
+        """Return target duty (0..100) or None for firmware Auto."""
+        if self.in_auto:
+            if temp <= self.auto_recover_temp:
+                self.in_auto = False
+                self.level = len(self.steps)
+            else:
+                return None
+
+        if temp >= self.auto_temp:
+            self.in_auto = True
+            return None
+
+        while self.level < len(self.steps) and temp >= self.steps[self.level]["up"]:
+            self.level += 1
+        while self.level > 0 and temp <= self.steps[self.level - 1]["down"]:
+            self.level -= 1
+
+        if self.level == 0:
+            return self.base_duty
+        return int(self.steps[self.level - 1]["duty"])
+
+
+def load_config():
+    try:
+        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return DEFAULT_CONFIG
+
+
+def read_text(path):
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def read_int(path):
+    text = read_text(path)
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def find_thunderobot_hwmon():
+    hwmon_root = LAPTOP_DIR / "hwmon"
+    if not hwmon_root.is_dir():
+        return None
+    return next(hwmon_root.glob("hwmon*"), None)
+
+
+def find_coretemp_pkg():
+    for mon in HWMON_CLASS.glob("hwmon*"):
+        if read_text(mon / "name") == "coretemp":
+            p = mon / "temp1_input"
+            if p.exists():
+                return p
+    return None
+
+
+def duty_to_pwm(duty):
+    duty = max(0, min(100, int(duty)))
+    return round(duty * 255 / 100)
+
+
+def apply_fan(hwmon, idx, target_duty):
+    enable_path = hwmon / f"pwm{idx}_enable"
+    pwm_path = hwmon / f"pwm{idx}"
+    cur_enable = read_int(enable_path)
+    if target_duty is None:
+        if cur_enable != 2:
+            enable_path.write_text("2\n", encoding="utf-8")
+        return
+    want_pwm = duty_to_pwm(target_duty)
+    cur_pwm = read_int(pwm_path)
+    if cur_enable != 1 or cur_pwm != want_pwm:
+        pwm_path.write_text(f"{want_pwm}\n", encoding="utf-8")
+
+
+def restore_auto(hwmon):
+    if hwmon is None:
+        return
+    for idx in (1, 2):
+        try:
+            (hwmon / f"pwm{idx}_enable").write_text("2\n", encoding="utf-8")
+        except OSError:
+            pass
+
+
+def main():
+    running = True
+
+    def stop_handler(_signum, _frame):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGTERM, stop_handler)
+    signal.signal(signal.SIGINT, stop_handler)
+
+    cfg = load_config()
+    interval = max(0.5, float(cfg.get("poll_interval_sec", 2.0)))
+    active_profiles = set(str(p) for p in cfg.get("active_profiles", ["2"]))
+    fan1_cfg = cfg.get("fan1", DEFAULT_CONFIG["fan1"])
+    fan2_cfg = cfg.get("fan2", DEFAULT_CONFIG["fan2"])
+    fan1 = CurveTracker(fan1_cfg)
+    fan2 = CurveTracker(fan2_cfg)
+
+    coretemp_path = find_coretemp_pkg()
+    hwmon = find_thunderobot_hwmon()
+    if hwmon is None or not (hwmon / "pwm1").exists():
+        print("thunderobot_profile hwmon PWM interface not found", file=sys.stderr)
+        return 1
+
+    ema_cpu = None
+    ema_gpu = None
+    last_mode = None
+
+    try:
+        while running:
+            profile = read_text(LAPTOP_DIR / "profile")
+            boost = read_int(LAPTOP_DIR / "fan_boost") or 0
+
+            if profile not in active_profiles or boost:
+                if last_mode != "auto_yield":
+                    restore_auto(hwmon)
+                    fan1.reset()
+                    fan2.reset()
+                    ema_cpu = ema_gpu = None
+                    last_mode = "auto_yield"
+                time.sleep(interval)
+                continue
+
+            ec_cpu_m = read_int(hwmon / "temp1_input")
+            ec_gpu_m = read_int(hwmon / "temp2_input")
+            pkg_m = read_int(coretemp_path) if coretemp_path else None
+
+            cpu_vals = [v / 1000.0 for v in (ec_cpu_m, pkg_m) if v is not None]
+            if not cpu_vals or ec_gpu_m is None:
+                restore_auto(hwmon)
+                fan1.reset()
+                fan2.reset()
+                last_mode = "auto_err"
+                time.sleep(interval)
+                continue
+
+            raw_cpu = max(cpu_vals)
+            raw_gpu = ec_gpu_m / 1000.0
+
+            # Fast ramp-up, smooth ramp-down to avoid hunting on brief spikes.
+            if ema_cpu is None:
+                ema_cpu, ema_gpu = raw_cpu, raw_gpu
+            else:
+                ema_cpu = raw_cpu if raw_cpu > ema_cpu else (0.4 * raw_cpu + 0.6 * ema_cpu)
+                ema_gpu = raw_gpu if raw_gpu > ema_gpu else (0.4 * raw_gpu + 0.6 * ema_gpu)
+
+            gpu_sleeping = read_text(GPU_STATUS_PATH) == "suspended"
+            assist_offset = float(
+                fan2_cfg.get(
+                    "cpu_assist_offset_sleeping" if gpu_sleeping else "cpu_assist_offset_active",
+                    10 if gpu_sleeping else 6,
+                )
+            )
+            eff_gpu = max(ema_gpu, ema_cpu - assist_offset)
+
+            d1 = fan1.update(ema_cpu)
+            d2 = fan2.update(eff_gpu)
+            apply_fan(hwmon, 1, d1)
+            apply_fan(hwmon, 2, d2)
+            last_mode = "curve"
+
+            time.sleep(interval)
+    finally:
+        restore_auto(hwmon)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

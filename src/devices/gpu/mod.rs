@@ -60,7 +60,10 @@ pub struct GpuData {
 
     pub link: Option<Link>,
 
+    pub fan_rpm: Option<u32>,
+
     pub nvidia: bool,
+    pub intel: bool,
 }
 
 impl GpuData {
@@ -89,7 +92,10 @@ impl GpuData {
 
         let link = gpu.link().ok();
 
+        let fan_rpm = gpu.fan_rpm().ok();
+
         let nvidia = matches!(gpu, Gpu::Nvidia(_));
+        let intel = matches!(gpu, Gpu::Intel(_));
 
         let gpu_data = Self {
             gpu_identifier,
@@ -105,7 +111,9 @@ impl GpuData {
             power_cap,
             power_cap_max,
             link,
+            fan_rpm,
             nvidia,
+            intel,
         };
 
         trace!("Gathered GPU data for {gpu_identifier}: {gpu_data:?}");
@@ -149,6 +157,10 @@ pub trait GpuImpl {
     fn vram_frequency(&self) -> Result<f64>;
     fn power_cap(&self) -> Result<f64>;
     fn power_cap_max(&self) -> Result<f64>;
+
+    fn fan_rpm(&self) -> Result<u32> {
+        self.hwmon_fan_rpm()
+    }
 
     // These are preimplemented ways of getting information through the DRM and hwmon interface.
     // It's also used as a fallback.
@@ -200,6 +212,10 @@ pub trait GpuImpl {
     fn hwmon_power_cap_max(&self) -> Result<f64> {
         read_parsed::<f64>(self.hwmon_path()?.join("power1_cap_max"))
             .map(|microwatts| microwatts / 1_000_000.0)
+    }
+
+    fn hwmon_fan_rpm(&self) -> Result<u32> {
+        read_parsed::<u32>(self.hwmon_path()?.join("fan1_input"))
     }
 }
 

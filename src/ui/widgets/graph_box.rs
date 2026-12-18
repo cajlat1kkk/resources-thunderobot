@@ -6,11 +6,13 @@ use log::trace;
 
 use crate::{
     config::DEVLOPMENT_BUILD,
+    devices::cooling::FanReading,
     utils::{
         FiniteOr,
-        i18n::i18n,
+        i18n::{i18n, i18n_f},
         units::{
-            convert_fraction, convert_power, convert_speed, convert_storage, convert_temperature,
+            convert_fraction, convert_power, convert_rpm, convert_speed, convert_storage,
+            convert_temperature,
         },
     },
 };
@@ -213,5 +215,47 @@ impl ResGraphBox {
 
     pub fn add_speed_point_network(&self, bytes_per_second: Option<f64>) -> String {
         self.add_unclamped_point(bytes_per_second, |bps| convert_speed(bps, true))
+    }
+
+    pub fn add_fan_point(&self, fan: Option<&FanReading>, fan_service_active: bool) -> String {
+        let Some(fan) = fan else {
+            self.graph().set_visible(false);
+            let na = i18n("N/A");
+            self.set_subtitle(&na);
+            return na;
+        };
+
+        let Some(rpm) = fan.rpm else {
+            self.graph().set_visible(false);
+            let na = i18n("N/A");
+            self.set_subtitle(&na);
+            return na;
+        };
+
+        let rpm_f = f64::from(rpm);
+        let rpm_str = convert_rpm(rpm_f);
+        let highest = self.graph().get_highest_value().max(rpm_f);
+        let highest_str = convert_rpm(highest);
+
+        let mut parts = vec![rpm_str.clone()];
+        if let Some(duty) = fan.duty_percent {
+            let pwm_str = i18n_f("PWM {} %", &[&duty.to_string()]);
+            if let Some(mode) = fan.mode_short_label(fan_service_active) {
+                parts.push(format!("{pwm_str} ({mode})"));
+            } else {
+                parts.push(pwm_str);
+            }
+        } else if let Some(mode) = fan.mode_short_label(fan_service_active) {
+            parts.push(mode);
+        }
+        parts.push(format!("{} {}", i18n("Highest:"), highest_str));
+
+        let subtitle = parts.join(" · ");
+        self.graph().set_visible(true);
+        self.set_subtitle(&subtitle);
+        self.graph().push_data_point(rpm_f);
+        self.graph().set_locked_max_y(fan.max_rpm.map(f64::from));
+
+        rpm_str
     }
 }

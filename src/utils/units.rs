@@ -347,6 +347,10 @@ pub fn convert_tops(tops: f64) -> String {
     i18n_f("{} TOPs", &[&tops.to_string()])
 }
 
+pub fn convert_rpm(rpm: f64) -> String {
+    i18n_f("{} RPM", &[&(rpm.round() as i64).to_string()])
+}
+
 pub fn convert_charge_cycles(cycles: usize) -> String {
     if cycles > 0 {
         cycles.to_string()

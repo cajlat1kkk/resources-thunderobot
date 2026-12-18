@@ -10,3 +10,4 @@ build-aux/.flatpak-builder/
 .flatpak-builder/
 .vscode/
 vendor
+.cargo/

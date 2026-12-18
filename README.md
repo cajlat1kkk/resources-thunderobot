@@ -1,80 +1,54 @@
-# Resources
+# Resources — Cooling & Thunderobot Edition
 
-<a href='https://flathub.org/apps/org.gnome.Resources'><img width='240' alt='Download on Flathub' src='https://flathub.org/api/badge?svg&locale=en'/></a>
+Форк системного монитора [GNOME Resources](https://apps.gnome.org/app/org.gnome.Resources/) (`v51.0`, Rust + GTK 4 + Libadwaita) с поддержкой аппаратных кулеров `hwmon`, расширенного мониторинга температурных датчиков и прямого управления профилями питания и ШИМ охлаждения ноутбуков **Thunderobot 911X WildHunter G3XD (`NLXB` / BIOS `TP122`)**.
 
-[![GNOME Circle](https://circle.gnome.org/assets/button/badge.svg
-)](https://apps.gnome.org/app/org.gnome.Resources/) [![Please do not theme this app](https://stopthemingmy.app/badge.svg)](https://stopthemingmy.app)  
+## Что добавлено в этом форке
+
+- **Вкладка «Охлаждение» (`resources -t cooling`)** в боковом меню:
+  - Графики оборотов всех `hwmon`-вентиляторов (**Кулер ЦП**, **Кулер GPU** и др.) в реальном времени с отображением текущего `ШИМ %`, активного режима (`Кривая` / `Авто` / `Ручной`) и максимальных оборотов RPM.
+  - **Управление питанием и охлаждением Thunderobot** через Polkit-помощник `resources-cooling`:
+    - Переключение профиля прошивки EC: `Тихий / Офисный (лимит ЦП 40 %)`, `Сбалансированный`, `Производительность` + сохранение профиля запуска (`/etc/thunderobot-power/startup-profile`).
+    - Выбор режима кулеров: `Тихая кривая (thunderobot-fan)`, `Автоматический (прошивка EC)` или `Ручной (ШИМ %)` с раздельными ползунками `0–100 %` для ЦП и GPU.
+  - **Состояние платформы и все датчики температур**: статус аппаратного `Fan Boost`, текущая и пиковая частота ЦП, лимит Intel P-State и Turbo Boost, энергосбережение дискретного GPU (`D3cold`), температуры контроллера EC (ЦП/GPU), пакета и ядер ЦП (`coretemp`/`k10temp`), накопителя `NVMe` (общая и контроллер), адаптера `Wi-Fi` (`iwlwifi`) и зон материнской платы (`SEN1–SEN3`).
+- **Вкладки «Процессор» и «Видеоадаптер»**:
+  - Живой график оборотов **Кулера ЦП** и строка текущей частоты / лимита ЦП на странице «Процессор», а также вывод RPM в карточке бокового меню.
+  - Живой график оборотов **Кулера GPU** на странице дискретного видеоадаптера + резервное чтение температуры GPU из EC, когда дискретная видеокарта спит.
+- **Папка [`thunderobot/`](thunderobot/)**:
+  - DKMS-модуль ядра `thunderobot_profile` (`1.3`), службы `thunderobot-power.service` и `thunderobot-fan.service` (тихая гистерезисная кривая кулеров) и скрипт быстрой установки `sudo ./thunderobot/install.sh`.
+
+## Установка на Arch Linux / CachyOS
+
+### 1. Из готового релиза (`.pkg.tar.zst`)
+
+Скачайте пакет `resources-51.0-4-x86_64.pkg.tar.zst` из раздела [Releases](https://github.com/cajlat1kkk/resources-thunderobot/releases) и установите:
+
+```sh
+sudo pacman -U resources-51.0-4-x86_64.pkg.tar.zst
+```
+
+Чтобы системное обновление `pacman -Syu` не перезаписало пакет стандартной версией без вкладки охлаждения, можно добавить `IgnorePkg = resources` в `/etc/pacman.conf`.
+
+### 2. Сборка пакета из исходников (`makepkg`)
+
+```sh
+git clone https://github.com/cajlat1kkk/resources-thunderobot.git
+cd resources-thunderobot/packaging/arch
+makepkg -si
+```
+
+### 3. Установка DKMS-драйвера и служб Thunderobot (для `911X WildHunter G3XD / NLXB TP122`)
+
+```sh
+sudo ./thunderobot/install.sh
+```
+
+*(На других ноутбуках и ПК вкладка «Охлаждение» и графики оборотов работают автоматически со стандартными драйверами Linux `/sys/class/hwmon/`).*
+
+---
+
+## Оригинальное описание Resources (Upstream v51.0)
 
 Resources is a simple yet powerful monitor for your system resources and processes, written in Rust and using GTK 4 and libadwaita for its GUI. It’s capable of displaying usage and details of your CPU, memory, GPUs, NPUs, network interfaces and block devices. It’s also capable of listing and terminating running graphical applications as well as processes.
-
-Resources is *not* a program that will try to display every single possible piece of information about each tiny part of your device. Instead, it aims to strike a balance between information richness, user-friendliness and a balanced user interface — showing you most of the information most of you need most of the time.
-
-<details>
-  <summary><b>Click me for screenshots!</b></summary>
-
-  ![Apps View](data/resources/screenshots/1.png?raw=true "Apps View")
-
-  ![Processes View](data/resources/screenshots/2.png?raw=true "Processes View")
-
-  ![Processor View](data/resources/screenshots/3.png?raw=true "Processor View")
-
-  ![Memory View](data/resources/screenshots/4.png?raw=true "Memory View")
-
-  ![GPU View](data/resources/screenshots/5.png?raw=true "GPU View")
-
-  ![Drive View](data/resources/screenshots/6.png?raw=true "Drive View")
-
-  ![Network Interface View](data/resources/screenshots/7.png?raw=true "Network Interface View")
-
-  ![Battery View](data/resources/screenshots/8.png?raw=true "Battery View")
-  
-</details>
-
-## Installing
-
-The **official** and **only supported** way of installing Resources is using Flatpak. Simply use your graphical software manager like GNOME Software or Discover to install Resources from Flathub or type ``flatpak install flathub org.gnome.Resources`` in your terminal.
-Please keep in mind that you need to have Flathub set up on your device. You can find out how to set up Flathub [here](https://flathub.org/setup).
-
-### Unofficial Packages
-
-Resources has been packaged for some Linux distributions by volunteers. Keep in mind that these are not supported.
-If you’re packaging Resources for another distribution, feel free to send a pull request to add your package to this list!
-
-#### Arch Linux
-
-Unofficially packaged in the [extra](https://archlinux.org/packages/extra/x86_64/resources/) repository.
-
-You can install Resources using `pacman` with no further configuration required.
-
-```sh
-pacman -S resources
-```
-
-#### Fedora
-
-Unofficially packaged in [Copr](https://copr.fedorainfracloud.org/coprs/atim/resources/) for Fedora 39 and newer.
-
-You first need to enable the `atim/resources` Copr repository and then use `dnf` to install Resources.
-
-```sh
-dnf copr enable atim/resources
-dnf install resources
-```
-
-#### Nix
-
-Unofficially packaged for Nix/NixOS. The Flatpak version is [known to have issues](https://gitlab.gnome.org/GNOME/Incubator/resources/issues/76) with showing running apps and processes on NixOS, which the native package may resolve.
-
-In `configuration.nix`:
-```
-environment.systemPackages = [
-  pkgs.resources
-];
-```
-
-## Building
-
-You can also build Resources yourself using either Meson directly or preferably using Flatpak Builder.
 
 ### Build Dependencies
 
@@ -82,45 +56,16 @@ You can also build Resources yourself using either Meson directly or preferably 
 - `gio-2.0` ≥ 2.66
 - `gtk-4` ≥ 4.12
 - `libadwaita-1` ≥ 1.8
-- `cargo`
-
-Other dependencies are handled by `cargo`.
-Resources’ minimum supported Rust version (MSRV) is **1.85.0**.
-
-### Runtime Dependencies
-
-These dependencies are not needed to build Resources but Resources may lack certain functionalities when they are not present.
-
-- `systemd` (needed for app detection using cgroups)
-- `polkit` (needed for executing privileged actions like killing certain processes)
-
-### Building Using Flatpak Builder
-
-```sh
-flatpak install org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.gnome.Platform//49 org.freedesktop.Sdk.Extension.llvm21//25.08
-flatpak-builder --user flatpak_app build-aux/org.gnome.Resources.Devel.json
-```
-
-If you use [GNOME Builder](https://apps.gnome.org/app/org.gnome.Builder/) or Visual Studio Code with the [Flatpak extension](https://marketplace.visualstudio.com/items?itemName=bilelmoussaoui.flatpak-vscode), Resources can be built and run automatically.
+- `meson`, `cargo`, `rust`, `appstream`, `polkit`
 
 ### Building Natively Using Meson
 
 ```sh
-meson . build --prefix=/usr/local
-ninja -C build install
+meson setup build . --prefix=/usr --libexecdir=lib -Dprofile=release
+meson compile -C build
+sudo meson install -C build
 ```
 
-## Running
+## License
 
-Running Resources is as simple as typing `flatpak run org.gnome.Resources` into a terminal or running it from your app launcher.
-If you’ve built Resources natively or installed it from a traditional package manager such as `apt` or `dnf`, or if you’ve built Resources yourself, typing `resources` in a terminal will start Resources.
-If you’ve built Resources as a Flatpak, type `flatpak-builder --run flatpak_app build-aux/org.gnome.Resources.Devel.json resources` into your terminal or use one of the aforementioned IDEs to do that automatically.
-
-## Contributing
-
-If you have an idea, bug report, question or something else, don’t hesitate to [open an issue](https://gitlab.gnome.org/GNOME/Incubator/resources/issues)! Translations are always welcome but need to go through [GNOME Damned Lies](https://l10n.gnome.org/module/resources/), ordinary pull requests for translation changes cannot be accepted anymore.
-
-## Code of Conduct
-
-Resources follows the [GNOME Code of Conduct](/CODE_OF_CONDUCT.md).
-All communications in project spaces are expected to follow it.
+GPL-3.0-or-later (see [LICENSE](LICENSE)).

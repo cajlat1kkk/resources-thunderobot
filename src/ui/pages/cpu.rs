@@ -6,13 +6,14 @@ use gtk::glib::{self, DateTime, Priority, clone};
 use log::trace;
 
 use crate::config::DEVLOPMENT_BUILD;
+use crate::devices::cooling::CoolingData;
 use crate::devices::cpu::{CpuData, CpuInfo};
 use crate::ui::widgets::graph_box::ResGraphBox;
 use crate::ui::widgets::stack_sidebar_item::UsageLabels;
 use crate::utils::i18n::{i18n, i18n_f};
 use crate::utils::settings::SETTINGS;
 use crate::utils::units::{
-    convert_fraction, convert_frequency, convert_temperature, format_time_integer,
+    convert_fraction, convert_frequency, convert_rpm, convert_temperature, format_time_integer,
 };
 use crate::utils::{FiniteOr, NUM_CPUS, boot_time};
 
@@ -48,6 +49,8 @@ mod imp {
         #[template_child]
         pub thread_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
+        pub current_speed: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub max_speed: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub logical_cpus: TemplateChild<adw::ActionRow>,
@@ -63,6 +66,8 @@ mod imp {
         pub architecture: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub temperature: TemplateChild<ResGraphBox>,
+        #[template_child]
+        pub cpu_fan: TemplateChild<ResGraphBox>,
         pub thread_graphs: RefCell<Vec<ResGraphBox>>,
         pub old_total_usage: Cell<(u64, u64)>,
         pub old_thread_usages: RefCell<Vec<(u64, u64)>>,
@@ -115,6 +120,7 @@ mod imp {
                 logical_page: Default::default(),
                 total_cpu: Default::default(),
                 thread_box: Default::default(),
+                current_speed: Default::default(),
                 max_speed: Default::default(),
                 logical_cpus: Default::default(),
                 physical_cpus: Default::default(),
@@ -123,6 +129,7 @@ mod imp {
                 virtualization: Default::default(),
                 architecture: Default::default(),
                 temperature: Default::default(),
+                cpu_fan: Default::default(),
                 thread_graphs: Default::default(),
                 uses_meter: Cell::new(true),
                 main_graph_color: glib::Bytes::from_static(&super::ResCPU::MAIN_GRAPH_COLOR),
@@ -275,6 +282,13 @@ impl ResCPU {
         imp.temperature.graph().set_graph_color(0x1a, 0x5f, 0xb4);
         imp.temperature.graph().set_locked_max_y(None);
 
+        imp.cpu_fan.set_title_label(&i18n("CPU Fan"));
+        imp.cpu_fan.graph().set_graph_color(0x21, 0x90, 0xa4);
+        imp.cpu_fan.graph().set_locked_max_y(None);
+        imp.cpu_fan.set_visible(false);
+
+        imp.current_speed.set_subtitle(&i18n("N/A"));
+
         imp.max_speed.set_subtitle(
             &cpu_info
                 .max_speed
@@ -352,7 +366,7 @@ impl ResCPU {
         imp.logical_switch.set_active(SETTINGS.show_logical_cpus());
     }
 
-    pub fn refresh_page(&self, cpu_data: &CpuData) {
+    pub fn refresh_page(&self, cpu_data: &CpuData, cooling_data: Option<&CoolingData>) {
         trace!("Refreshing ResCPU…");
 
         let CpuData {
@@ -428,18 +442,52 @@ impl ResCPU {
             }
         }
 
-        imp.temperature
-            .add_temperature_point(temperature.as_ref().ok().map(|temp| *temp as f64));
+        let effective_temp = temperature
+            .as_ref()
+            .ok()
+            .map(|temp| f64::from(*temp))
+            .or_else(|| cooling_data.and_then(|c| c.thunderobot.ec_cpu_temp));
+
+        imp.temperature.add_temperature_point(effective_temp);
+
+        let cpu_fan = cooling_data.and_then(CoolingData::cpu_fan);
+        let fan_service_active = cooling_data.is_some_and(|c| c.thunderobot.fan_service_active);
+        imp.cpu_fan.set_visible(cpu_fan.is_some());
+        if let Some(fan) = cpu_fan {
+            imp.cpu_fan.set_title_label(&fan.label);
+            imp.cpu_fan.add_fan_point(Some(fan), fan_service_active);
+        }
+
+        if let Some(cooling) = cooling_data
+            && let Some(avg_hz) = cooling.avg_cpu_freq_hz
+        {
+            let mut parts = vec![convert_frequency(avg_hz)];
+            if let Some(peak_hz) = cooling.max_cpu_freq_hz
+                && (peak_hz - avg_hz).abs() > 50_000_000.0
+            {
+                parts.push(format!("{}: {}", i18n("Peak"), convert_frequency(peak_hz)));
+            }
+            if let Some(limit) = cooling.thunderobot.cpu_max_perf_pct {
+                parts.push(i18n_f("Limit {} %", &[&limit.to_string()]));
+            }
+            imp.current_speed.set_subtitle(&parts.join(" · "));
+        }
 
         let mut usage_labels = UsageLabels::default();
-        usage_labels.add_with_icon("speedometer-symbolic", "Usage", percentage_string);
+        usage_labels.add_with_icon("speedometer-symbolic", i18n("Usage"), percentage_string);
 
-        if let Ok(temperature) = temperature {
+        if let Some(temp) = effective_temp {
             usage_labels.add_with_icon(
                 "thermometer-symbolic",
                 i18n("Temperature"),
-                convert_temperature(*temperature as f64),
+                convert_temperature(temp),
             );
+        }
+
+        if let Some(fan) = cpu_fan
+            && let Some(rpm) = fan.rpm
+        {
+            usage_labels.add_with_icon("fan-symbolic", &fan.label, convert_rpm(f64::from(rpm)));
         }
 
         self.set_property("usage", total_fraction);
